@@ -1,0 +1,28 @@
+{
+  "machine_id": "TODO",
+  "server_url": "TODO",
+  "token": "TODO",
+  "check_interval_sec": 20,
+  "checks": [
+    {
+      "check_id": "TODO",
+      "check_type": "systemd",
+      "target": "TODO",
+      "timeout_sec": 5
+    },
+    {
+      "check_id": "TODO",
+      "check_type": "http",
+      "target": "TODO",
+      "timeout_sec": 3,
+      "expected_http_code": 200
+    },
+    {
+      "check_id": "TODO",
+      "check_type": "file",
+      "target": "TODO",
+      "timeout_sec": 2,
+      "max_age_sec": 300
+    }
+  ]
+}
