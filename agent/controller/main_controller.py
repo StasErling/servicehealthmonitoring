@@ -1,11 +1,10 @@
 import time
 import logging
 from datetime import datetime
-from agent.repository.config_repository import ConfigRepository
+from agent.service.config_service import ConfigService
 from agent.service.check_executor_service import CheckExecutorService
 from agent.service.communication_service import CommunicationService
 from agent.dto.agent_report_dto import AgentReportDTO
-from agent.dto.agent_config_dto import AgentConfigDTO
 
 
 class MainController:
@@ -13,29 +12,59 @@ class MainController:
 
     def __init__(
         self,
-        config_repo: ConfigRepository,
+        config_service: ConfigService,  # ← Теперь Service, а не Repository!
         executor: CheckExecutorService,
         communication: CommunicationService,
     ):
-        self.config_repo = config_repo
+        self.config_service = config_service
         self.executor = executor
         self.communication = communication
-        self.config: AgentConfigDTO = None
 
     def run(self) -> None:
-        # TODO: 1. Загрузить конфигурацию через config_repo
-        # TODO: 2. Залогировать старт агента и количество проверок
-        # TODO: 3. Запустить бесконечный цикл:
-        #       while True:
-        #           3.1. Для каждой проверки в self.config.checks вызвать executor.execute_check()
-        #           3.2. Собрать результаты в список
-        #           3.3. Сформировать AgentReportDTO
-        #           3.4. Вызвать communication.send_report_and_get_updates(report)
-        #           3.5. Если в ответе есть config_update:
-        #                - Обновить check_interval_sec (если передан)
-        #                - Обновить checks (если передан)
-        #                - Сохранить новую конфигурацию через config_repo.save_config()
-        #           3.6. time.sleep(self.config.check_interval_sec)
-        # TODO: 4. Обработать KeyboardInterrupt для graceful shutdown
-        # TODO: 5. Обработать общие исключения, не прерывая цикл
-        pass
+        # 1. Загрузить конфигурацию через Service
+        config = self.config_service.load_initial_config()
+        logging.info(f"Агент запущен для машины {config.machine_id}")
+        logging.info(f"Загружено проверок: {len(config.checks)}")
+
+        # 2. Бесконечный цикл
+        while True:
+            try:
+                # 2.1. Получить текущую конфигурацию
+                current_config = self.config_service.get_current_config()
+
+                # 2.2. Выполнить все проверки
+                results = []
+                for check_config in current_config.checks:
+                    result = self.executor.execute_check(check_config)
+                    results.append(result)
+
+                # 2.3. Сформировать отчет
+                report = AgentReportDTO(
+                    machine_id=current_config.machine_id,
+                    token=current_config.token,
+                    timestamp=datetime.now(),
+                    results=results,
+                )
+
+                # 2.4. Отправить отчет и получить обновления
+                response = self.communication.send_report_and_get_updates(report)
+
+                # 2.5. Применить обновления через Service
+                if response.config_update:
+                    self.config_service.apply_updates(response.config_update)
+                    # Обновить ссылку на конфигурацию
+                    current_config = self.config_service.get_current_config()
+
+                # 2.6. Подождать до следующего цикла
+                time.sleep(current_config.check_interval_sec)
+
+            except KeyboardInterrupt:
+                logging.info("Агент остановлен пользователем")
+                break
+            except Exception as e:
+                logging.error(f"Ошибка в цикле агента: {e}")
+                # Используем дефолтный интервал, если конфигурация недоступна
+                try:
+                    time.sleep(self.config_service.get_current_config().check_interval_sec)
+                except:
+                    time.sleep(20)  # fallback
