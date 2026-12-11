@@ -286,7 +286,7 @@ function App() {
       <nav>
         <strong>
           <IconActivityHeartbeat size={34} />
-          Pulse
+          SHM
         </strong>
         <small>МОНИТОРИНГ</small>
         {pages.map((l, i) => {
