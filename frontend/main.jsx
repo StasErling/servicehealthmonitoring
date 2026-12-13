@@ -16,6 +16,7 @@ import {
 } from "@tabler/icons-react";
 import "@fontsource-variable/inter";
 import "./style.css";
+import CheckInterval, { initialDemoInterval } from "./CheckInterval";
 import { demo, validate, state, availability, connection, age } from "./data";
 const endpoint = import.meta.env.VITE_MONITOR_URL;
 const results = {
@@ -218,6 +219,7 @@ function Chart({ data, now }) {
   );
 }
 function App() {
+  const [interval, setIntervalSeconds] = useState(initialDemoInterval);
   const [page, go] = useState(0),
     [data, set] = useState(null),
     [err, error] = useState(""),
@@ -245,7 +247,7 @@ function App() {
           });
           if (!res.ok) throw Error("HTTP " + res.status);
           result = validate(await res.json());
-        } else result = demo(Date.now());
+        } else result = demo(Date.now(), interval);
         if (!closed) {
           set({ ...result, at: Date.now() });
           error("");
@@ -268,7 +270,7 @@ function App() {
       clearTimeout(timer);
       clearInterval(id);
     };
-  }, [refresh]);
+  }, [refresh, interval]);
   useEffect(() => {
     const esc = (e) => {
       if (e.key === "Escape") show(null);
@@ -381,25 +383,35 @@ function App() {
           </p>
         )}
         {page === 4 ? (
-          <article>
-            <h2>Источник данных</h2>
-            <p>
-              {endpoint
-                ? "REST API"
-                : "Деморежим. Все машины и результаты вымышлены."}
-            </p>
-            <p>
-              Обновление каждые 20 секунд. Для подключения сервера укажи
-              VITE_MONITOR_URL в .env.local и перезапусти приложение.
-            </p>
-            <h2>Свежесть данных</h2>
-            <p>
-              Агент онлайн, если за последние 5 минут был отчёт. После 90 секунд
-              без отчёта показываем задержку. До первого отчёта и после 5 минут
-              тишины агент недоступен. Срок актуальности результата по умолчанию
-              равен трём интервалам проверки.
-            </p>
-          </article>
+          <>
+            <CheckInterval
+              demoMode={!endpoint}
+              interval={interval}
+              onSave={(seconds) => {
+                if (!endpoint) setIntervalSeconds(seconds);
+                else update((n) => n + 1);
+              }}
+            />
+            <article>
+              <h2>Источник данных</h2>
+              <p>
+                {endpoint
+                  ? "REST API"
+                  : "Деморежим. Все машины и результаты вымышлены."}
+              </p>
+              <p>
+                Для подключения сервера укажи VITE_MONITOR_URL в .env.local и
+                перезапусти приложение.
+              </p>
+              <h2>Свежесть данных</h2>
+              <p>
+                Агент онлайн, если за последние 5 минут был отчёт. После 90
+                секунд без отчёта показываем задержку. До первого отчёта и после
+                5 минут тишины агент недоступен. Срок актуальности результата по
+                умолчанию равен трём интервалам проверки.
+              </p>
+            </article>
+          </>
         ) : !data ? (
           busy && "Загрузка…"
         ) : (

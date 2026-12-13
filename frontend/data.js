@@ -48,7 +48,7 @@ export function validate(data) {
     throw Error("Неверный формат данных");
   return data;
 }
-export function demo(now) {
+export function demo(now, interval = 20) {
   const iso = (s) => new Date(now - s * 1000).toISOString();
   const hosts = [
     "api-prod-01",
@@ -65,7 +65,11 @@ export function demo(now) {
     "storage-01",
   ];
   const machines = hosts.map((hostname, i) => {
-    const seconds = [8, 13, 16, 19, 6, 11, 14, 7, 5, 12, 17, 430][i];
+    const phase = (i * 7) % interval;
+    const seconds =
+      hostname === "storage-01"
+        ? 430
+        : ((now + phase * 1000) % (interval * 1000)) / 1000;
     return {
       id: i + 1,
       hostname,
@@ -100,7 +104,7 @@ export function demo(now) {
           ][j],
           status,
           executed_at: iso(seconds + j * 3),
-          interval_sec: 20,
+          interval_sec: interval,
           message:
             status === "OK"
               ? ""
