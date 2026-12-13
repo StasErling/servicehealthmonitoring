@@ -18,6 +18,22 @@ import "@fontsource-variable/inter";
 import "./style.css";
 import { demo, validate, state, availability, connection, age } from "./data";
 const endpoint = import.meta.env.VITE_MONITOR_URL;
+const results = {
+  OK: "успешно",
+  FAIL: "сбой сервиса",
+  ERROR: "ошибка проверки",
+};
+const relative = new Intl.RelativeTimeFormat("ru-RU");
+function checkTime(timestamp, now) {
+  const seconds = Math.max(0, Math.floor(age(timestamp, now)));
+  if (!seconds) return "только что";
+  if (seconds < 60) return relative.format(-seconds, "second");
+  if (seconds < 3600)
+    return relative.format(-Math.floor(seconds / 60), "minute");
+  if (seconds < 86400)
+    return relative.format(-Math.floor(seconds / 3600), "hour");
+  return relative.format(-Math.floor(seconds / 86400), "day");
+}
 const pages = ["Обзор", "Машины", "Проверки", "Проблемы", "Настройки"];
 const icons = [
   IconLayoutDashboard,
@@ -286,7 +302,7 @@ function App() {
         ? problems
         : checks;
   const searchHint =
-    page === 1 ? "Поиск по имени машины" : "Машина, тип, цель или комментарий";
+    page === 1 ? "Поиск по имени машины" : "Машина, адрес, служба или файл";
   const statuses = page === 1 ? agents : names;
   const columns =
     page === 1
@@ -516,7 +532,11 @@ function App() {
                     <IconSearch />
                     <input
                       type="search"
-                      aria-label={searchHint}
+                      aria-label={
+                        page === 1
+                          ? searchHint
+                          : "Поиск по машине, типу, адресу, службе, файлу или комментарию"
+                      }
                       placeholder={searchHint}
                       value={q}
                       onChange={(e) => search(e.target.value)}
@@ -560,9 +580,14 @@ function App() {
                           </button>
                         </td>
                         <td data-label={columns[1]}>
-                          {c.check_type === "http"
-                            ? "HTTP"
-                            : c.check_type || m.checks.length}
+                          {page === 1 ? (
+                            m.checks.length
+                          ) : (
+                            <span className="check-object">
+                              {c.check_type === "http" ? "HTTP" : c.check_type}
+                              <small>{c.target}</small>
+                            </span>
+                          )}
                         </td>
                         <td data-label={columns[2]}>
                           <Badge s={s} agent={page === 1} />
@@ -612,18 +637,29 @@ function App() {
               .map((c) => (
                 <article key={c.check_id}>
                   <header>
-                    <b>{c.check_type}</b>
+                    <b>{c.check_type === "http" ? "HTTP" : c.check_type}</b>
                     <Badge s={c.s} />
                   </header>
                   <p>{c.target}</p>
-                  <small>
-                    {c.executed_at
-                      ? c.status +
-                        " · " +
-                        new Date(c.executed_at).toLocaleString("ru-RU")
-                      : "Ожидаем первое сообщение"}
-                  </small>
-                  <p>{c.message}</p>
+                  {c.executed_at ? (
+                    <small className="last-check">
+                      <span>Последний результат: {results[c.status]}</span>
+                      <span>
+                        Последняя проверка:{" "}
+                        <time
+                          dateTime={c.executed_at}
+                          title={new Date(c.executed_at).toLocaleString(
+                            "ru-RU",
+                          )}
+                        >
+                          {checkTime(c.executed_at, now)}
+                        </time>
+                      </span>
+                    </small>
+                  ) : (
+                    <small>Ожидаем первую проверку</small>
+                  )}
+                  {c.message && <p>{c.message}</p>}
                 </article>
               ))}
           </article>

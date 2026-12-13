@@ -416,6 +416,25 @@ tr {
   overflow: auto;
   overflow-wrap: anywhere;
 }
+.check-object {
+  display: grid;
+  gap: 4px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  max-width: 300px;
+}
+@media (min-width: 981px) {
+  .check-object {
+    width: clamp(145px, 17vw, 300px);
+  }
+}
+.last-check {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  line-height: 1.45;
+}
 .shade header {
   margin-bottom: 18px;
 }
