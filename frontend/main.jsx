@@ -16,7 +16,7 @@ import {
 } from "@tabler/icons-react";
 import "@fontsource-variable/inter";
 import "./style.css";
-import { demo, validate, state, connection, age } from "./data";
+import { demo, validate, state, availability, connection, age } from "./data";
 const endpoint = import.meta.env.VITE_MONITOR_URL;
 const pages = ["Обзор", "Машины", "Проверки", "Проблемы", "Настройки"];
 const icons = [
@@ -27,13 +27,12 @@ const icons = [
   IconSettings,
 ];
 const names = {
-  ON: "На связи",
   OK: "Работает",
   FAIL: "Проблема",
   ERROR: "Ошибка проверки",
-  OFF: "Нет связи",
+  OFF: "Агент недоступен",
   WAIT: "Ожидание",
-  LATE: "Подозрительно",
+  LATE: "Нет свежих данных",
   OLD: "Устарело",
 };
 const time = (t) => new Date(t).toLocaleTimeString("ru-RU");
@@ -45,11 +44,20 @@ const elapsed = (t, n) =>
       : age(t, n) < 3600
         ? Math.floor(age(t, n) / 60) + " мин назад"
         : new Date(t).toLocaleString("ru-RU");
-function Badge({ s }) {
+const agents = { ON: "Онлайн", OFF: "Недоступен" };
+function ReportTime({ last, now }) {
+  return (
+    <span className="report">
+      {last ? elapsed(last, now) : "Ещё нет отчётов"}
+      {connection(last, now) === "LATE" && <small>Отчёт задерживается</small>}
+    </span>
+  );
+}
+function Badge({ s, agent = false }) {
   return (
     <span className={"badge " + s}>
       <i />
-      {names[s]}
+      {(agent ? agents : names)[s]}
     </span>
   );
 }
@@ -82,7 +90,11 @@ function Chart({ data, now }) {
     <article>
       <header>
         <h2>Динамика проверок</h2>
-        <select value={period} onChange={(e) => set(+e.target.value)}>
+        <select
+          aria-label="Период графика"
+          value={period}
+          onChange={(e) => set(+e.target.value)}
+        >
           {[15, 60, 360, 1440].map((p, i) => (
             <option key={p} value={p}>
               {["15 минут", "Последний час", "6 часов", "24 часа"][i]}
@@ -90,7 +102,10 @@ function Chart({ data, now }) {
           ))}
         </select>
       </header>
-      <div className="plot">
+      <div
+        className="plot"
+        style={{ marginLeft: "calc(" + String(top).length + "ch + 12px)" }}
+      >
         {[0, 1, 2, 3, 4].map((i) => (
           <div key={i} style={{ top: i * 25 + "%" }}>
             <small>{top - (i * top) / 4}</small>
@@ -255,7 +270,7 @@ function App() {
   const other = checks.length - counts.reduce((a, b) => a + b, 0);
   const problems = checks.filter((c) => c.s !== "OK");
   const online = machines.filter(
-    (m) => connection(m.last_seen, now) === "ON",
+    (m) => availability(m.last_seen, now) === "ON",
   ).length;
   function navigate(p, f = "") {
     go(p);
@@ -266,10 +281,31 @@ function App() {
   }
   const list =
     page === 1
-      ? machines.map((m) => ({ m, s: connection(m.last_seen, now) }))
+      ? machines.map((m) => ({ m, s: availability(m.last_seen, now) }))
       : page === 3
         ? problems
         : checks;
+  const searchHint =
+    page === 1 ? "Поиск по имени машины" : "Машина, тип, цель или комментарий";
+  const statuses = page === 1 ? agents : names;
+  const columns =
+    page === 1
+      ? [
+          "Машина",
+          "Проверок",
+          "Статус агента",
+          "Последний отчёт",
+          "Проблемы",
+          "",
+        ]
+      : [
+          "Машина",
+          "Тип проверки",
+          "Статус сервиса",
+          "Последняя проверка",
+          "Комментарий",
+          "",
+        ];
   const visible = list.filter(
     (c) =>
       (!filter || c.s === filter) &&
@@ -342,9 +378,10 @@ function App() {
             </p>
             <h2>Свежесть данных</h2>
             <p>
-              После 90 секунд тишины агент получает статус «Подозрительно»,
-              после 300 секунд — «Нет связи». Срок актуальности результата по
-              умолчанию равен трём интервалам проверки.
+              Агент онлайн, если за последние 5 минут был отчёт. После 90 секунд
+              без отчёта показываем задержку. До первого отчёта и после 5 минут
+              тишины агент недоступен. Срок актуальности результата по умолчанию
+              равен трём интервалам проверки.
             </p>
           </article>
         ) : !data ? (
@@ -358,7 +395,7 @@ function App() {
                     [
                       "Машины",
                       machines.length,
-                      online + " на связи",
+                      online + " онлайн",
                       IconServer,
                       1,
                       "",
@@ -471,38 +508,31 @@ function App() {
             <article className="table">
               <header>
                 <h2>
-                  {page === 0 ? "Состояние машин и проверок" : pages[page]}{" "}
+                  {page === 0 ? "Состояние сервисов" : pages[page]}{" "}
                   <small>{visible.length}</small>
                 </h2>
                 <section>
                   <label>
                     <IconSearch />
                     <input
-                      placeholder="Поиск"
+                      type="search"
+                      aria-label={searchHint}
+                      placeholder={searchHint}
                       value={q}
                       onChange={(e) => search(e.target.value)}
                     />
                   </label>
                   <select
-                    aria-label="Статус"
+                    aria-label={columns[2]}
                     value={filter}
                     onChange={(e) => choose(e.target.value)}
                   >
                     <option value="">Все статусы</option>
-                    {Object.keys(names)
-                      .filter(
-                        (k) =>
-                          !(
-                            page === 1
-                              ? ["FAIL", "ERROR", "OLD", "OK"]
-                              : page === 3
-                                ? ["ON", "OK"]
-                                : ["ON"]
-                          ).includes(k),
-                      )
+                    {Object.keys(statuses)
+                      .filter((k) => page !== 3 || k !== "OK")
                       .map((k) => (
                         <option key={k} value={k}>
-                          {names[k]}
+                          {statuses[k]}
                         </option>
                       ))}
                   </select>
@@ -512,24 +542,7 @@ function App() {
                 <table>
                   <thead>
                     <tr>
-                      {(page === 1
-                        ? [
-                            "Машина",
-                            "Проверок",
-                            "Агент",
-                            "Последняя связь",
-                            "Проблемы",
-                            "",
-                          ]
-                        : [
-                            "Машина",
-                            "Проверка",
-                            "Статус",
-                            "Последняя проверка",
-                            "Комментарий",
-                            "",
-                          ]
-                      ).map((l, i) => (
+                      {columns.map((l, i) => (
                         <th key={i}>{l}</th>
                       ))}
                     </tr>
@@ -540,32 +553,33 @@ function App() {
                         key={JSON.stringify([m.id, c.check_id])}
                         onClick={() => show(m)}
                       >
-                        <td>
+                        <td data-label={columns[0]}>
                           <button>
                             <IconServer />
                             {m.hostname}
                           </button>
                         </td>
-                        <td>
+                        <td data-label={columns[1]}>
                           {c.check_type === "http"
                             ? "HTTP"
                             : c.check_type || m.checks.length}
                         </td>
-                        <td>
-                          <Badge s={s} />
+                        <td data-label={columns[2]}>
+                          <Badge s={s} agent={page === 1} />
                         </td>
-                        <td>
-                          {elapsed(
-                            page === 1 ? m.last_seen : c.executed_at,
-                            now,
+                        <td data-label={columns[3]}>
+                          {page === 1 ? (
+                            <ReportTime last={m.last_seen} now={now} />
+                          ) : (
+                            elapsed(c.executed_at, now)
                           )}
                         </td>
-                        <td>
+                        <td data-label={columns[4]}>
                           {page === 1
                             ? problems.filter((p) => p.m === m).length
                             : c.message || "—"}
                         </td>
-                        <td>
+                        <td data-label={columns[5]}>
                           <IconChevronRight />
                         </td>
                       </tr>
@@ -591,8 +605,8 @@ function App() {
                 <IconX />
               </button>
             </header>
-            <Badge s={connection(active.last_seen, now)} /> ·{" "}
-            {elapsed(active.last_seen, now)}
+            Агент <Badge agent s={availability(active.last_seen, now)} /> ·{" "}
+            <ReportTime last={active.last_seen} now={now} />
             {checks
               .filter((c) => c.m === active)
               .map((c) => (

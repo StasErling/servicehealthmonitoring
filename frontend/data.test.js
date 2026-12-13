@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { demo, validate, state, connection } from "./data.js";
+import { demo, validate, state, availability, connection } from "./data.js";
 const n = Date.now(),
   ago = (t) => new Date(n - t * 1000).toISOString();
 test("Связь с агентом", () => {
@@ -21,4 +21,16 @@ test("Свежесть важнее предыдущего OK", () => {
 test("Формат API", () => {
   validate(demo(n));
   assert.throws(() => validate({ machines: [{}] }));
+});
+
+test("Доступность агента и свежесть проверки независимы", () => {
+  assert.deepEqual(
+    [90, 91, 300, 301].map((t) => availability(ago(t), n)),
+    ["ON", "ON", "ON", "OFF"],
+  );
+  assert.equal(availability(null, n), "OFF");
+  assert.equal(
+    state({ last_seen: ago(91) }, { status: "OK", executed_at: ago(91) }, n),
+    "LATE",
+  );
 });

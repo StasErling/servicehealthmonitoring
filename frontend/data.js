@@ -4,6 +4,10 @@ export function connection(last, now) {
   const s = age(last, now);
   return s > 300 ? "OFF" : s > 90 ? "LATE" : "ON";
 }
+export function availability(last, now) {
+  const status = connection(last, now);
+  return status === "ON" || status === "LATE" ? "ON" : "OFF";
+}
 export function state(m, c, now) {
   const agent = connection(m.last_seen, now);
   if (agent !== "ON") return agent;
