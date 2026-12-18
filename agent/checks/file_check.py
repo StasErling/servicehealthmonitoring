@@ -64,7 +64,7 @@ def check_file(check_config: CheckConfig) -> CheckResult:
         elif age > check_config.max_age_sec:
             status = "FAIL"
             message = (
-                f"File too old: {age}s > {check_config.max_age}s")
+                f"File too old: {age}s > {check_config.max_age_sec}s")
 
         # Вернуть CheckResult с executed_at
         return CheckResult(
