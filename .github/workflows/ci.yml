@@ -55,7 +55,13 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+      - name: Check database files
+        run: |
+          echo "Database directory:"
+          ls -la "$GITHUB_WORKSPACE/database"
 
+          echo "Migrations directory:"
+          ls -la "$GITHUB_WORKSPACE/database/migrations"
       - name: Apply database migrations
         run: |
           docker run --rm \
@@ -63,12 +69,12 @@ jobs:
             -v "$GITHUB_WORKSPACE/database:/liquibase/changelog" \
             liquibase/liquibase:5.0.5 \
             sh -c 'lpm add postgresql --global && liquibase \
+              --search-path=/liquibase/changelog \
               --url=jdbc:postgresql://localhost:5432/servicehealthmonitoring \
               --username=postgres \
               --password=postgres \
-              --changelog-file=/liquibase/changelog/db.changelog-master.yaml \
+              --changelog-file=db.changelog-master.yaml \
               update'
-
       - name: Show created tables
         env:
           PGPASSWORD: postgres
