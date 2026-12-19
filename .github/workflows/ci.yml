@@ -24,6 +24,10 @@ jobs:
     name: Check secrets
     runs-on: ubuntu-24.04
 
+    permissions:
+      contents: read
+      pull-requests: write
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -32,6 +36,8 @@ jobs:
 
       - name: Run Gitleaks
         uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   database:
     name: Check database migrations
@@ -55,22 +61,26 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
-
-      - name: Apply database migrations
-        env:
-          PGPASSWORD: postgres
+      - name: Check database files
         run: |
-          for file in database/migrations/*.sql; do
-            echo "Applying $file"
-            psql \
-              -h localhost \
-              -p 5432 \
-              -U postgres \
-              -d servicehealthmonitoring \
-              -v ON_ERROR_STOP=1 \
-              -f "$file"
-          done
+          echo "Database directory:"
+          ls -la "$GITHUB_WORKSPACE/database"
 
+          echo "Migrations directory:"
+          ls -la "$GITHUB_WORKSPACE/database/migrations"
+      - name: Apply database migrations
+        run: |
+          docker run --rm \
+            --network host \
+            -v "$GITHUB_WORKSPACE/database:/liquibase/changelog" \
+            liquibase/liquibase:5.0.5 \
+            sh -c 'lpm add postgresql --global && liquibase \
+              --search-path=/liquibase/changelog \
+              --url=jdbc:postgresql://localhost:5432/servicehealthmonitoring \
+              --username=postgres \
+              --password=postgres \
+              --changelog-file=db.changelog-master.yaml \
+              update'
       - name: Show created tables
         env:
           PGPASSWORD: postgres
