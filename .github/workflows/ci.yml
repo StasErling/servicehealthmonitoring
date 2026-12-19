@@ -60,13 +60,14 @@ jobs:
         run: |
           docker run --rm \
             --network host \
-            -v "$GITHUB_WORKSPACE/database/changelog:/liquibase/changelog" \
+            -v "$GITHUB_WORKSPACE/database:/liquibase/changelog" \
             liquibase/liquibase:5.0.5 \
-            --url=jdbc:postgresql://localhost:5432/servicehealthmonitoring \
-            --username=postgres \
-            --password=postgres \
-            --changelog-file=/liquibase/changelog/db.changelog-master.yaml \
-            update
+            sh -c 'lpm add postgresql --global && liquibase \
+              --url=jdbc:postgresql://localhost:5432/servicehealthmonitoring \
+              --username=postgres \
+              --password=postgres \
+              --changelog-file=/liquibase/changelog/db.changelog-master.yaml \
+              update'
 
       - name: Show created tables
         env:
