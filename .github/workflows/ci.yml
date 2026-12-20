@@ -109,6 +109,9 @@ jobs:
 
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
+
+      - name: Check dependencies
+        run: python -m pip check
   frontend:
     name: Check Frontend
     runs-on: ubuntu-24.04
@@ -148,3 +151,30 @@ jobs:
         env:
           DB_PASSWORD: ci-test-password
           SHM_AGENT_TOKEN: ci-test-token
+
+      - name: Build application image
+        run: docker compose build panel
+        env:
+          DB_PASSWORD: ci-test-password
+          SHM_AGENT_TOKEN: ci-test-token
+  linux:
+    name: Check Linux configuration
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Check Bash syntax
+        run: bash -n linux/setup.sh
+
+      - name: Validate systemd service
+        run: systemd-analyze verify linux/shm-agent.service
+      
+      - name: Install ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+
+      - name: Analyze shell scripts
+        run: shellcheck linux/setup.sh
