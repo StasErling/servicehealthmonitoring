@@ -1,75 +1,149 @@
 import time
 import logging
-from config_loader import load_config, save_config, CheckConfig, AgentConfig
+from typing import List, Dict
+# from dataclasses import asdict
+
+from config_loader import (
+    load_config, save_config,
+    CheckConfig, AgentConfig, CheckResult,
+    DEFAULT_CHECK_INTERVAL_SEC
+)
 from checks.systemd_check import check_systemd
 from checks.http_check import check_http
 from checks.file_check import check_file
-from reporter import send_report
-from config_loader import CheckResult
+from reporter import send_report, extract_config_update
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+# Настраиваем логирование
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
 
 
 def run_checks(config: AgentConfig) -> List[CheckResult]:
-    """Выполнить все проверки из конфигурации."""
+    """
+    Выполняет все проверки, указанные в конфигурации.
+
+    Важно: Ошибка одной проверки не прерывает выполнение остальных.
+
+    Args:
+        config: Текущая конфигурация агента.
+
+    Returns:
+        Список объектов CheckResult.
+    """
     results = []
 
     for check in config.checks:
         try:
-            # TODO: Маршрутизация по check.check_type
-            # TODO: Если "systemd" -> вызвать check_systemd(check)
-            # TODO: Если "http" -> вызвать check_http(check)
-            # TODO: Если "file" -> вызвать check_file(check)
-            # TODO: Если неизвестный тип -> создать CheckResult со статусом "ERROR"
-            # TODO: Добавить результат в results
-            pass
+            if check.check_type == "systemd":
+                result = check_systemd(check)
+            elif check.check_type == "http":
+                result = check_http(check)
+            elif check.check_type == "file":
+                result = check_file(check)
+            else:
+                # Этот блок теоретически недостижим благодаря валидации в __post_init__,
+                # но оставлен для защиты от будущих изменений или прямого вызова.
+                result = CheckResult(
+                    check_id=check.check_id,
+                    status="ERROR",
+                    message=f"Неизвестный тип проверки: {check.check_type}",
+                    executed_at=time.time()
+                )
+
+            results.append(result)
+
         except Exception as e:
-            # TODO: Залогировать ошибку
-            # TODO: Создать CheckResult со статусом "ERROR" и сообщением str(e)
-            # TODO: Добавить в results
-            pass
+            logger.error(f"Критическая ошибка при выполнении проверки '{check.check_id}': {e}")
+            results.append(CheckResult(
+                check_id=check.check_id,
+                status="ERROR",
+                message=f"Исключение: {str(e)}",
+                executed_at=time.time()
+            ))
 
     return results
 
 
 def apply_config_updates(config: AgentConfig, config_path: str, update: Dict) -> None:
-    """Применить обновления конфигурации от центра."""
+    """
+    Применяет обновления конфигурации, полученные от центрального сервера.
+
+    Использует конструкторы dataclass для автоматической валидации входящих данных.
+    Если данные от сервера невалидны, обновление отклоняется, а агент продолжает
+    работать со старой конфигурацией.
+
+    Args:
+        config: Текущий объект конфигурации (будет изменен inplace).
+        config_path: Путь к файлу для сохранения обновленной конфигурации.
+        update: Словарь с обновлениями от сервера.
+    """
     updated = False
 
-    # TODO: Если в update есть "check_interval_sec":
-    #   - Обновить config.check_interval_sec
-    #   - Залогировать изменение
-    #   - updated = True
+    try:
+        # 1. Обновление интервала
+        if "check_interval_sec" in update:
+            new_interval = int(update["check_interval_sec"])
+            if new_interval > 0:  # Дополнительная защита
+                old_interval = config.check_interval_sec
+                config.check_interval_sec = new_interval
+                logger.info(f"Интервал обновлен: {old_interval}s -> {config.check_interval_sec}s")
+                updated = True
+            else:
+                logger.warning(f"Сервер прислал невалидный интервал: {new_interval}. Игнорируется.")
 
-    # TODO: Если в update есть "checks":
-    #   - Преобразовать список словарей в список CheckConfig
-    #   - Обновить config.checks
-    #   - Залогировать изменение
-    #   - updated = True
+        # 2. Обновление списка проверок
+        if "checks" in update and isinstance(update["checks"], list):
+            # Мы заново создаем объекты CheckConfig, чтобы сработал их __post_init__
+            # и отбросил невалидные данные от сервера.
+            new_checks = [CheckConfig(**check_data) for check_data in update["checks"]]
+            old_count = len(config.checks)
 
-    # TODO: Если updated == True:
-    #   - Вызвать save_config(config_path, config)
-    #   - Залогировать сохранение
-    pass
+            config.checks = new_checks
+            logger.info(f"Список проверок обновлен: {old_count} -> {len(config.checks)} шт.")
+            updated = True
+
+        # 3. Сохранение на диск, если были изменения
+        if updated:
+            save_config(config_path, config)
+            logger.info("Обновленная конфигурация успешно сохранена на диск")
+
+    except (ValueError, TypeError) as e:
+        logger.error(f"Ошибка валидации обновлений от сервера: {e}. Конфигурация не изменена.")
+    except Exception as e:
+        logger.error(f"Непредвиденная ошибка при применении обновлений: {e}")
 
 
-def main():
-    """Главная функция агента."""
+def main() -> None:
+    """
+    Главная точка входа агента. Управляет жизненным циклом:
+    загрузка, бесконечный цикл проверок, отправка отчетов, обработка обновлений.
+    """
     config_path = "config/agent_config.json"
 
-    # 1. Загрузить конфигурацию (один раз!)
-    config = load_config(config_path)
+    # 1. Начальная загрузка конфигурации
+    try:
+        config = load_config(config_path)
+    except FileNotFoundError:
+        logger.critical(f"Файл конфигурации не найден: {config_path}. Агент не может быть запущен.")
+        return
+    except Exception as e:
+        logger.critical(f"Ошибка чтения конфигурации: {e}. Агент не может быть запущен.")
+        return
 
-    logging.info(f"Agent started for machine {config.machine_id}")
-    logging.info(f"Loaded {len(config.checks)} checks")
+    logger.info(f"Агент запущен для машины: '{config.machine_id}'")
+    logger.info(f"Загружено проверок: {len(config.checks)}")
+    logger.info(f"Начальный интервал опроса: {config.check_interval_sec} сек.")
 
-    # 2. Бесконечный цикл
+    # 2. Основной бесконечный цикл
     while True:
         try:
-            # 2.1. Выполнить все проверки
+            # 2.1. Выполнение проверок
             results = run_checks(config)
 
-            # 2.2. Отправить отчет на сервер
+            # 2.2. Отправка отчета на сервер
             response = send_report(
                 server_url=config.server_url,
                 machine_id=config.machine_id,
@@ -77,23 +151,36 @@ def main():
                 results=results
             )
 
-            # 2.3. Применить обновления конфигурации (если есть)
-            if response.get("status") == "accepted" and "config_update" in response:
-                apply_config_updates(config, config_path, response["config_update"])
+            # 2.3. Обработка ответа и применение обновлений
+            config_update = extract_config_update(response)
+            if config_update:
+                apply_config_updates(config, config_path, config_update)
+            elif response.get("status") == "error":
+                logger.warning(f"Сервер вернул ошибку: {response.get('message')}")
 
-            # 2.4. Подождать до следующего цикла
-            time.sleep(config.check_interval_sec)
+            # 2.4. Ожидание до следующего цикла.
+            # Используем актуальное значение из конфига (может быть обновлено сервером)
+            sleep_interval = max(1, config.check_interval_sec)
+            logger.debug(f"Ожидание {sleep_interval} сек. до следующего цикла...")
+            time.sleep(sleep_interval)
 
         except KeyboardInterrupt:
-            logging.info("Agent stopped by user")
+            logger.info("Получен сигнал завершения (Ctrl+C). Агент останавливается.")
             break
         except Exception as e:
-            logging.error(f"Error in main loop: {e}")
-            # TODO: Использовать config.check_interval_sec, но с защитой от None
+            # Глобальный перехват непредвиденных ошибок, чтобы цикл не падал
+            logger.critical(f"Непредвиденная ошибка в главном цикле: {e}", exc_info=True)
+
+            # ИСПРАВЛЕНИЕ: Сначала пробуем использовать актуальный интервал из конфига
+            # (который мог быть обновлен сервером), а константу используем только как крайний fallback
             try:
-                time.sleep(config.check_interval_sec)
-            except:
-                time.sleep(20)  # fallback
+                sleep_interval = max(1, config.check_interval_sec)
+                logger.info(f"Используем интервал из конфига после ошибки: {sleep_interval} сек.")
+                time.sleep(sleep_interval)
+            except Exception:
+                # Только если даже config недоступен (что крайне маловероятно), используем константу
+                logger.warning("Конфигурация недоступна, используем DEFAULT_CHECK_INTERVAL_SEC как fallback")
+                time.sleep(DEFAULT_CHECK_INTERVAL_SEC)
 
 
 if __name__ == "__main__":
