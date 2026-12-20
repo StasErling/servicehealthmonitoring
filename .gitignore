@@ -1,0 +1,7 @@
+.venv/
+.runtime/
+__pycache__/
+.env
+*.pyc
+config/agent_config.json
+node_modules/
