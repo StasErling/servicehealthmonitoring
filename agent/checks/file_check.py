@@ -6,7 +6,39 @@ import time
 import math
 
 def check_file(check_config: CheckConfig) -> CheckResult:
-    """Проверить свежесть файла."""
+    """
+    Проверяет существование и актуальность файла.
+
+    Получает путь к файлу и максимально допустимый возраст из конфигурации,
+    вычисляет время с момента последней модификации файла и определяет,
+    соответствует ли файл заданным требованиям.
+
+    Args:
+        check_config (CheckConfig): Конфигурация проверки:
+            target (str): Путь к проверяемому файлу.
+            max_age_sec (int | float): Максимально допустимый возраст
+                файла в секундах. Значение должно быть неотрицательным
+                числом.
+
+    Returns:
+        CheckResult: Результат проверки:
+            - OK: файл существует и его возраст не превышает допустимый.
+            - FAIL: файл не является обычным файлом или его возраст
+              превышает допустимый.
+            - ERROR: некорректная конфигурация или ошибка при проверке.
+
+    Example:
+        Пример использования:
+
+        >>> config = CheckConfig(
+        ...     target="/tmp/report.csv",
+        ...     max_age_sec=300
+        ... )
+        >>> result = check_file(config)
+        >>> print(result.status)
+        'OK'
+    """
+
     executed_at = time.time()
 
     # Проверяем путь
@@ -31,21 +63,19 @@ def check_file(check_config: CheckConfig) -> CheckResult:
         )
 
     # Проверяем, что это именно файл, а не директория
-    if not os.path.isfile(check_config.target):
-        return CheckResult(
-            status="FAIL",
-            message="Target is not a file",
-            executed_at=executed_at
-        )
-
-
-    # Проверить os.path.exists(config.target)
     try:
         if not os.path.exists(check_config.target):
-            # Если файл не существует -> статус "FAIL", сообщение "File not found"
             return CheckResult(
                 status="FAIL",
                 message="File not found",
+                executed_at=executed_at
+            )
+
+        # Проверить os.path.exists(config.target)
+        if not os.path.isfile(check_config.target):
+            return CheckResult(
+                status="FAIL",
+                message="Target is not a file",
                 executed_at=executed_at
             )
 
