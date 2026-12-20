@@ -185,3 +185,50 @@ jobs:
 
       - name: Validate systemd service
         run: systemd-analyze verify linux/shm-agent.service
+  integration:
+    name: Test full application
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Start application
+        run: docker compose up --build -d --wait --wait-timeout 120
+        env:
+          DB_PASSWORD: ci-test-password
+          SHM_AGENT_TOKEN: ci-test-token
+
+      - name: Check dashboard API
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8765/api/v1/dashboard \
+              -o /tmp/dashboard.json; then
+              echo "Dashboard API responded successfully:"
+              cat /tmp/dashboard.json
+              exit 0
+            fi
+
+            echo "Waiting for dashboard API... ($attempt/30)"
+            sleep 2
+          done
+
+          echo "Dashboard API did not become available."
+          exit 1
+        env:
+          DB_PASSWORD: ci-test-password
+          SHM_AGENT_TOKEN: ci-test-token
+
+      - name: Show application logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+        env:
+          DB_PASSWORD: ci-test-password
+          SHM_AGENT_TOKEN: ci-test-token
+
+      - name: Stop application
+        if: always()
+        run: docker compose down -v --remove-orphans
+        env:
+          DB_PASSWORD: ci-test-password
+          SHM_AGENT_TOKEN: ci-test-token
