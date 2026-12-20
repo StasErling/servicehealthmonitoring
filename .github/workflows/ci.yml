@@ -168,9 +168,6 @@ jobs:
       - name: Check Bash syntax
         run: bash -n linux/setup.sh
 
-      - name: Validate systemd service
-        run: systemd-analyze verify linux/shm-agent.service
-      
       - name: Install ShellCheck
         run: |
           sudo apt-get update
@@ -178,3 +175,13 @@ jobs:
 
       - name: Analyze shell scripts
         run: shellcheck linux/setup.sh
+
+      - name: Prepare systemd verification environment
+        run: |
+          sudo useradd --system --no-create-home --shell /usr/sbin/nologin shm-agent
+          sudo install -d -o shm-agent -g shm-agent /var/lib/shm-agent
+          sudo install -d /opt/shm/venv/bin
+          sudo ln -s "$(command -v python3)" /opt/shm/venv/bin/python
+
+      - name: Validate systemd service
+        run: systemd-analyze verify linux/shm-agent.service
