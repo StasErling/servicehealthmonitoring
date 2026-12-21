@@ -1,16 +1,23 @@
-from sqlalchemy import Column, String, Integer, DateTime
-from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.sql import func
-from app.database import Base
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, update
+from app.models.machine import Machine
+from typing import Optional
 
-class Machine(Base):
-    __tablename__ = "machines"
+class MachineRepository:
+    def __init__(self, session: AsyncSession):
+        self.session = session
 
-    id = Column(UUID(as_uuid=True), primary_key=True, index=True)
-    name = Column(String, nullable=False)
-    auth_token = Column(String, unique=True, nullable=False, index=True)
-    expected_interval_sec = Column(Integer, default=20)
-    connection_timeout_threshold_sec = Column(Integer, default=90)
-    last_seen_at = Column(DateTime(timezone=True), server_default=func.now())
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
-    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+    async def get_by_hostname_and_token(self, hostname: str, token: str) -> Optional[Machine]:
+        query = select(Machine).where(
+            Machine.hostname == hostname,
+            Machine.auth_token == token
+        )
+        result = await self.session.execute(query)
+        return result.scalar_one_or_none()
+
+    async def update_last_seen(self, machine_id: int) -> None:
+        stmt = update(Machine).where(Machine.id == machine_id).values(
+            last_seen=func.now()
+        )
+        await self.session.execute(stmt)
+        await self.session.commit()
