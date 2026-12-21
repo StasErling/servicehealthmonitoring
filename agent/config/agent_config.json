@@ -1,0 +1,28 @@
+{
+  "machine_id": "local-dev-machine",
+  "server_url": "http://localhost:8000",
+  "token": "test-token-123",
+  "check_interval_sec": 10,
+  "checks": [
+    {
+      "check_id": "check-cron",
+      "check_type": "systemd",
+      "target": "cron",
+      "timeout_sec": 3
+    },
+    {
+      "check_id": "check-local-http",
+      "check_type": "http",
+      "target": "http://localhost:8080",
+      "timeout_sec": 3,
+      "expected_http_code": 200
+    },
+    {
+      "check_id": "check-local-file",
+      "check_type": "file",
+      "target": "/tmp/agent_test_file.txt",
+      "timeout_sec": 2,
+      "max_age_sec": 15
+    }
+  ]
+}

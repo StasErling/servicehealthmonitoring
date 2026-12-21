@@ -1,6 +1,6 @@
 import os
 import time
-from agent.config_loader import CheckConfig, CheckResult
+from config_loader import CheckConfig, CheckResult
 import os
 import time
 import math
