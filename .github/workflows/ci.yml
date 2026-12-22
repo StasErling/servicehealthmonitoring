@@ -24,6 +24,10 @@ jobs:
     name: Check secrets
     runs-on: ubuntu-24.04
 
+    permissions:
+      contents: read
+      pull-requests: write
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -32,6 +36,8 @@ jobs:
 
       - name: Run Gitleaks
         uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   database:
     name: Check database migrations
@@ -55,24 +61,174 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
-
-      - name: Apply database migrations
-        env:
-          PGPASSWORD: postgres
+      - name: Check database files
         run: |
-          for file in database/migrations/*.sql; do
-            echo "Applying $file"
-            psql \
-              -h localhost \
-              -p 5432 \
-              -U postgres \
-              -d servicehealthmonitoring \
-              -v ON_ERROR_STOP=1 \
-              -f "$file"
-          done
+          echo "Database directory:"
+          ls -la "$GITHUB_WORKSPACE/database"
 
+          echo "Migrations directory:"
+          ls -la "$GITHUB_WORKSPACE/database/migrations"
+      - name: Apply database migrations
+        run: |
+          docker run --rm \
+            --network host \
+            -v "$GITHUB_WORKSPACE/database:/liquibase/changelog" \
+            liquibase/liquibase:5.0.5 \
+            sh -c 'lpm add postgresql --global && liquibase \
+              --search-path=/liquibase/changelog \
+              --url=jdbc:postgresql://localhost:5432/servicehealthmonitoring \
+              --username=postgres \
+              --password=postgres \
+              --changelog-file=db.changelog-master.yaml \
+              update'
       - name: Show created tables
         env:
           PGPASSWORD: postgres
         run: |
           psql -h localhost -U postgres -d servicehealthmonitoring -c "\dt"
+  python:
+    name: Check Python
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Check Python syntax
+        run: python -m compileall -q agent app tests
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Check dependencies
+        run: python -m pip check
+  frontend:
+    name: Check Frontend
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run frontend tests
+        working-directory: frontend
+        run: npm test
+
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+  compose:
+    name: Validate Docker Compose
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Validate Compose configuration
+        run: docker compose config -q
+        env:
+          DB_PASSWORD: ci-test-password
+          SHM_AGENT_TOKEN: ci-test-token
+
+      - name: Build application image
+        run: docker compose build panel
+        env:
+          DB_PASSWORD: ci-test-password
+          SHM_AGENT_TOKEN: ci-test-token
+  linux:
+    name: Check Linux configuration
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Check Bash syntax
+        run: bash -n linux/setup.sh
+
+      - name: Install ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+
+      - name: Analyze shell scripts
+        run: shellcheck linux/setup.sh
+
+      - name: Prepare systemd verification environment
+        run: |
+          sudo useradd --system --no-create-home --shell /usr/sbin/nologin shm-agent
+          sudo install -d -o shm-agent -g shm-agent /var/lib/shm-agent
+          sudo install -d /opt/shm/venv/bin
+          sudo ln -s "$(command -v python3)" /opt/shm/venv/bin/python
+
+      - name: Validate systemd service
+        run: systemd-analyze verify linux/shm-agent.service
+  integration:
+    name: Test full application
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Start application
+        run: docker compose up --build -d --wait --wait-timeout 120
+        env:
+          DB_PASSWORD: ci-test-password
+          SHM_AGENT_TOKEN: ci-test-token
+
+      - name: Check dashboard API
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8765/api/v1/dashboard \
+              -o /tmp/dashboard.json; then
+              echo "Dashboard API responded successfully:"
+              cat /tmp/dashboard.json
+              exit 0
+            fi
+
+            echo "Waiting for dashboard API... ($attempt/30)"
+            sleep 2
+          done
+
+          echo "Dashboard API did not become available."
+          exit 1
+        env:
+          DB_PASSWORD: ci-test-password
+          SHM_AGENT_TOKEN: ci-test-token
+
+      - name: Show application logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+        env:
+          DB_PASSWORD: ci-test-password
+          SHM_AGENT_TOKEN: ci-test-token
+
+      - name: Stop application
+        if: always()
+        run: docker compose down -v --remove-orphans
+        env:
+          DB_PASSWORD: ci-test-password
+          SHM_AGENT_TOKEN: ci-test-token

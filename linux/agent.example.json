@@ -1,0 +1,11 @@
+{
+  "machine_id": "1",
+  "server_url": "http://127.0.0.1:8765",
+  "token": "",
+  "check_interval_sec": 20,
+  "checks": [
+    {"check_id":"service","check_type":"systemd","target":"shm-sample.service"},
+    {"check_id":"http","check_type":"http","target":"http://127.0.0.1:8766/health","expected_http_code":200},
+    {"check_id":"heartbeat","check_type":"file","target":"/var/lib/shm-sample/heartbeat","max_age_sec":30}
+  ]
+}

@@ -1,0 +1,13 @@
+[Unit]
+Description=SHM example service
+
+[Service]
+User=shm-sample
+StateDirectory=shm-sample
+StateDirectoryMode=0755
+UMask=0022
+ExecStart=/usr/bin/python3 /opt/shm/sample.py
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

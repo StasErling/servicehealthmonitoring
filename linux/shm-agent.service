@@ -1,0 +1,17 @@
+[Unit]
+Description=SHM monitoring agent
+After=network.target shm-sample.service
+
+[Service]
+User=shm-agent
+StateDirectory=shm-agent
+WorkingDirectory=/var/lib/shm-agent
+Environment=PYTHONPATH=/opt/shm
+ExecStart=/opt/shm/venv/bin/python -m agent.main
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
