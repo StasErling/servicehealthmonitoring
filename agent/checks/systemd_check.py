@@ -1,7 +1,7 @@
 import subprocess
 import time
 import logging
-from agent.config_loader import CheckConfig, CheckResult
+from config_loader import CheckConfig, CheckResult
 
 logger = logging.getLogger(__name__)
 
