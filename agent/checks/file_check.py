@@ -1,5 +1,3 @@
-import os
-import time
 from config_loader import CheckConfig, CheckResult
 import os
 import time
@@ -14,7 +12,7 @@ def check_file(config: CheckConfig) -> CheckResult:
     соответствует ли файл заданным требованиям.
 
     Args:
-        check_config (CheckConfig): Конфигурация проверки:
+        config (CheckConfig): Конфигурация проверки:
             target (str): Путь к проверяемому файлу.
             max_age_sec (int | float): Максимально допустимый возраст
                 файла в секундах. Значение должно быть неотрицательным
