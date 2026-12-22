@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SHM · Сценарий показа</title>
+<style>
+*{box-sizing:border-box}body{background:#0c101b;color:#eff4ff;font:16px/1.5 system-ui;margin:0 auto;padding:6vh 20px;max-width:780px}
+article{background:#161d2e;border:1px solid #293652;border-radius:16px;padding:24px;margin:20px 0}
+a{color:#74baff}header,section{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+h1,h2{margin:0}h2{font-size:19px}p,small{color:#bac7df}
+button{color:white;background:#235fc8;border:none;padding:12px 16px;font:inherit;border-radius:8px;cursor:pointer}
+button:first-child{background:#ac364b}button:nth-child(2){background:#127356}
+strong{color:#38dbab}strong.bad{color:#ff849a}code{overflow-wrap:anywhere}button:disabled{opacity:.55}
+</style>
+<header><b>SHM · Локальный стенд</b><a href="/" target="_blank">Открыть панель ↗</a></header>
+<article><h1>Сервис заказов</h1>
+<p><code>http://127.0.0.1:8766/health</code></p>
+<section><button data-action="fail">Вызвать сбой 503</button><button data-action="restore">Восстановить 200</button><button data-action="check">Проверить сейчас</button></section>
+<p id="info" role="status">Кнопки меняют ответ учебного сервиса и запускают проверку агентом.</p></article>
+<article><header><h2>Последний отчёт из PostgreSQL</h2><strong id="status">Загрузка…</strong></header>
+<p id="details"></p><small>После получения отчёта нажмите ↻ в панели SHM или дождитесь автоматического обновления.</small></article>
+<script>
+const statusEl=document.querySelector('#status'),details=document.querySelector('#details'),info=document.querySelector('#info');
+async function poll(){
+ try{
+ const res=await fetch('/api/v1/dashboard',{cache:'no-store'});
+ const data=await res.json();
+ const c=data.machines.find(m=>m.hostname==='practice-win-01').checks.find(c=>c.check_id==='orders');
+ statusEl.textContent=c.status||'Ожидание';
+ statusEl.className=c.status==='OK'?'':'bad';
+ details.textContent=c.executed_at?c.message+' · '+new Date(c.executed_at).toLocaleString('ru-RU')+' · Интервал '+c.interval_sec+' с':'Ждём первый отчёт';
+ }catch{statusEl.textContent='Нет данных';statusEl.className='bad';details.textContent='Проверьте запуск стенда.'}
+}
+document.querySelectorAll('button').forEach(button=>button.onclick=async()=>{
+ button.disabled=true;
+ try{const r=await fetch('/control/'+button.dataset.action,{method:'POST'});if(!r.ok)throw Error();
+ info.textContent='Сервис отвечает HTTP '+(await r.json()).code+'. Агент получил команду проверки.'}
+ catch{info.textContent='Не удалось выполнить команду.'}finally{button.disabled=false}
+});
+poll(); setInterval(poll,2000)
+</script></html>
