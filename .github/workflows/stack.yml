@@ -1,0 +1,32 @@
+name: SHM integration
+on:
+  push:
+    branches: [integration/shm-stack]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ubuntu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Frontend checks
+        run: npm test --prefix frontend
+      - name: Install systemd services and start Compose
+        run: bash linux/setup.sh
+      - name: Check dashboard and service transitions
+        run: |
+          docker compose exec -T panel python -m unittest discover -s tests -v
+          python3 linux/smoke.py
+      - name: Diagnostics
+        if: failure()
+        run: |
+          docker compose ps
+          sudo journalctl -u shm-agent -u shm-sample --no-pager -n 40
+          docker compose logs --tail 40 panel

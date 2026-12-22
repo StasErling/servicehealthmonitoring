@@ -1,0 +1,32 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: shm
+      POSTGRES_DB: shm
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./database/migrations/001_initial_schema.sql:/docker-entrypoint-initdb.d/001.sql:ro
+      - ./database/migrations/002_reporting.sql:/docker-entrypoint-initdb.d/002.sql:ro
+      - ./linux/seed.sql:/docker-entrypoint-initdb.d/003.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "shm", "-d", "shm"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+  panel:
+    build: .
+    ports: ["127.0.0.1:8765:8000"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://shm:${DB_PASSWORD:?Set DB_PASSWORD}@db/shm
+      SHM_AGENT_TOKEN: ${SHM_AGENT_TOKEN:?Set SHM_AGENT_TOKEN}
+      SHM_MACHINE_ID: "1"
+      SHM_LOCAL_ORIGIN: http://127.0.0.1:8765
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  pgdata: {}

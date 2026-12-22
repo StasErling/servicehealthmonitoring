@@ -1,22 +1,25 @@
-from fastapi import APIRouter, Depends
-from typing import List
-from app.schemas.dashboard import MachineStatusResponseDto
-from app.services.dashboard_service import DashboardService
+from fastapi import APIRouter, Depends, HTTPException, Response
+
 from app.dependencies import get_dashboard_service
+from app.schemas.dashboard import Dashboard, MachineStatusResponseDto
 
-router = APIRouter(prefix="/api/v1/machines", tags=["dashboard"])
+router = APIRouter(prefix="/api/v1", tags=["dashboard"])
 
-@router.get("/", response_model=List[MachineStatusResponseDto])
-async def get_all_machines_status(
-    service: DashboardService = Depends(get_dashboard_service)
-):
-    """Получение списка всех машин с агрегированным статусом."""
-    pass
 
-@router.get("/{machine_id}/status", response_model=MachineStatusResponseDto)
-async def get_machine_status(
-    machine_id: str,
-    service: DashboardService = Depends(get_dashboard_service)
-):
-    """Детальный статус конкретной машины со списком проверок."""
-    pass
+@router.get("/dashboard", response_model=Dashboard)
+async def dashboard(response: Response, service=Depends(get_dashboard_service)):
+    response.headers["Cache-Control"] = "no-store"
+    return await service.get_dashboard()
+
+
+@router.get("/machines/", response_model=list[MachineStatusResponseDto])
+async def get_all_machines_status(service=Depends(get_dashboard_service)):
+    return await service.get_all_machines_status()
+
+
+@router.get("/machines/{machine_id}/status", response_model=MachineStatusResponseDto)
+async def get_machine_status(machine_id: int, service=Depends(get_dashboard_service)):
+    machine = await service.get_machine_status(machine_id)
+    if machine is None:
+        raise HTTPException(404, "Машина не найдена")
+    return machine
