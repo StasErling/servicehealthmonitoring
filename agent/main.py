@@ -3,15 +3,15 @@ import logging
 from typing import List, Dict
 # from dataclasses import asdict
 
-from agent.config_loader import (
+from config_loader import (
     load_config, save_config,
     CheckConfig, AgentConfig, CheckResult,
     DEFAULT_CHECK_INTERVAL_SEC
 )
-from agent.checks.systemd_check import check_systemd
-from agent.checks.http_check import check_http
-from agent.checks.file_check import check_file
-from agent.reporter import send_report, extract_config_update
+from checks.systemd_check import check_systemd
+from checks.http_check import check_http
+from checks.file_check import check_file
+from reporter import send_report, extract_config_update
 
 # Настраиваем логирование
 logging.basicConfig(
@@ -86,9 +86,7 @@ def apply_config_updates(config: AgentConfig, config_path: str, update: Dict) ->
         # 1. Обновление интервала
         if "check_interval_sec" in update:
             new_interval = int(update["check_interval_sec"])
-            if new_interval == config.check_interval_sec:
-                pass
-            elif new_interval > 0:
+            if new_interval > 0:  # Дополнительная защита
                 old_interval = config.check_interval_sec
                 config.check_interval_sec = new_interval
                 logger.info(f"Интервал обновлен: {old_interval}s -> {config.check_interval_sec}s")

@@ -3,7 +3,7 @@ import time
 import logging
 from dataclasses import asdict
 from typing import List, Dict, Optional
-from agent.config_loader import CheckResult
+from config_loader import CheckResult
 
 logger = logging.getLogger(__name__)
 

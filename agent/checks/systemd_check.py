@@ -1,7 +1,7 @@
 import subprocess
 import time
 import logging
-from agent.config_loader import CheckConfig, CheckResult
+from config_loader import CheckConfig, CheckResult
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +48,7 @@ def check_systemd(config: CheckConfig) -> CheckResult:
     try:
         # Выполняем команду systemctl is-active
         result = subprocess.run(
-            ['systemctl', 'is-active', '--', config.target],
+            ['systemctl', 'is-active', config.target],
             capture_output=True,
             text=True,
             timeout=config.timeout_sec
@@ -58,9 +58,7 @@ def check_systemd(config: CheckConfig) -> CheckResult:
         service_status = result.stdout.strip()
 
         # Определяем статус на основе кода возврата
-        if result.returncode not in (0, 3) or not service_status:
-            return CheckResult(config.check_id, "ERROR", "Cannot read service state", executed_at)
-        if result.returncode == 0 and service_status == "active":
+        if result.returncode == 0:
             # Служба активна
             logger.debug(f"Systemd проверка '{config.check_id}': служба '{config.target}' активна")
             return CheckResult(

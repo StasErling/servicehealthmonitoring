@@ -1,7 +1,7 @@
 import requests
 import time
 import logging
-from agent.config_loader import CheckConfig, CheckResult
+from config_loader import CheckConfig, CheckResult
 
 logger = logging.getLogger(__name__)
 
@@ -23,8 +23,8 @@ def check_http(config: CheckConfig) -> CheckResult:
     Returns:
         CheckResult с одним из статусов:
             - "OK": Получен ожидаемый HTTP-код
-            - "FAIL": Получен неожиданный HTTP-код или превышен таймаут
-            - "ERROR": Ошибка выполнения запроса
+            - "FAIL": Получен неожиданный HTTP-код
+            - "ERROR": Произошла ошибка (таймаут, недоступность, исключение)
 
     Example:
         >>> config = CheckConfig(
@@ -73,7 +73,7 @@ def check_http(config: CheckConfig) -> CheckResult:
         logger.error(f"HTTP проверка '{config.check_id}': превышено время ожидания ({config.timeout_sec}с)")
         return CheckResult(
             check_id=config.check_id,
-            status="FAIL",
+            status="ERROR",
             message=f"Request timeout after {config.timeout_sec}s",
             executed_at=executed_at
         )
