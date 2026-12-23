@@ -1,28 +1,20 @@
-from pydantic import BaseModel
-from datetime import datetime
-from typing import List, Optional
+from typing import Literal
+from pydantic import BaseModel, Field, SecretStr
 
 
-class CheckResultDto(BaseModel):
+class Result(BaseModel):
     check_id: str
-    status: str  # "OK" | "FAIL" | "ERROR"
-    message: str
-    executed_at: datetime
+    status: Literal["OK", "FAIL", "ERROR"]
+    message: str = Field(max_length=4096)
+    executed_at: float = Field(gt=0, le=4102444800)
 
 
-class AgentReportRequestDto(BaseModel):
-    machine_id: str   # hostname
-    token: str
-    timestamp: datetime
-    results: List[CheckResultDto]
+class Report(BaseModel):
+    machine_id: str
+    token: SecretStr
+    timestamp: float = Field(gt=0, le=4102444800)
+    results: list[Result] = Field(min_length=1, max_length=500)
 
 
-class ConfigUpdateDto(BaseModel):
-    check_interval_sec: Optional[int] = None
-    checks: Optional[List[dict]] = None
-
-
-class AgentReportResponseDto(BaseModel):
-    status: str  # "accepted" | "error"
-    message: Optional[str] = None
-    config_update: Optional[ConfigUpdateDto] = None
+class Interval(BaseModel):
+    check_interval_sec: Literal[15, 20, 30, 60]
