@@ -1,29 +1,29 @@
 {
-  "machine_id": "local-dev-machine",
-  "server_url": "http://localhost:8000",
+  "machine_id": "1",
+  "server_url": "http://localhost:8765",
   "token": "test-token-123",
-  "check_interval_sec": 5,
+  "check_interval_sec": 20,
   "checks": [
     {
-      "check_id": "check-cron",
+      "check_id": "service",
       "check_type": "systemd",
-      "target": "cron",
+      "target": "shm-sample.service",
       "timeout_sec": 3,
       "max_age_sec": null,
       "expected_http_code": null
     },
     {
-      "check_id": "check-local-http",
+      "check_id": "http",
       "check_type": "http",
-      "target": "http://localhost:8080",
+      "target": "http://127.0.0.1:8766/health",
       "timeout_sec": 3,
       "max_age_sec": null,
       "expected_http_code": 200
     },
     {
-      "check_id": "check-local-file",
+      "check_id": "heartbeat",
       "check_type": "file",
-      "target": "/tmp/agent_test_file.txt",
+      "target": "/var/lib/shm-sample/heartbeat",
       "timeout_sec": 2,
       "max_age_sec": 15,
       "expected_http_code": null

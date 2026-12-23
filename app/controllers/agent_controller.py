@@ -16,15 +16,21 @@ READ_INTERVAL = text("SELECT check_interval_sec FROM monitoring_settings WHERE s
 
 
 @router.post("/agent/report")
-async def report(body: Report, db: AsyncSession = Depends(get_db), service=Depends(get_agent_report_service)):
+async def report(
+    body: Report,
+    db: AsyncSession = Depends(get_db),
+    service=Depends(get_agent_report_service),
+):
     # 1. Проверка токена (глобальный ENV)
     secret = os.environ.get("SHM_AGENT_TOKEN")
-    if not secret or body.machine_id != os.getenv("SHM_MACHINE_ID") \
-            or not secrets.compare_digest(body.token.get_secret_value().encode(), secret.encode()):
+    if not secret or body.machine_id != os.getenv("SHM_MACHINE_ID") or not secrets.compare_digest(
+        body.token.get_secret_value().encode(), secret.encode()
+    ):
         raise HTTPException(403, "Неизвестный агент")
+
     mid = int(body.machine_id)
 
-    # 2-4. Валидация, запись, дедуп, last_seen
+    # 2-5. Валидация, запись, дедуп, last_seen
     try:
         await service.process(body, mid)
     except ValueError as e:
