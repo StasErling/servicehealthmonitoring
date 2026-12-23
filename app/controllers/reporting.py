@@ -31,36 +31,36 @@ class Report(BaseModel):
 class Interval(BaseModel):
     check_interval_sec: Literal[15, 20, 30, 60]
 
-
-@router.post("/agent/report")
-async def report(body: Report, db=Depends(get_db)):
-    secret = os.environ.get("SHM_AGENT_TOKEN")
-    if not secret or body.machine_id != os.getenv("SHM_MACHINE_ID") or not secrets.compare_digest(
-        body.token.get_secret_value().encode(), secret.encode()
-    ):
-        raise HTTPException(403, "Неизвестный агент")
-    mid = int(body.machine_id)
-    rows = await db.execute(text("""
-        SELECT config->>'check_id', type FROM config WHERE machine_id=:mid
-    """), {"mid": mid})
-    types = dict(rows.all())
-    ids = {r.check_id for r in body.results}
-    if not ids <= types.keys() or len(ids) != len(body.results):
-        raise HTTPException(422, "Неизвестная или повторная проверка")
-    now = datetime.now(timezone.utc)
-    if any(r.executed_at > now.timestamp() + 30 for r in body.results):
-        raise HTTPException(422, "Проверьте часы агента")
-    await db.execute(text("""
-        INSERT INTO check_results(machine_id, type, check_id, status, comment, timestamp)
-        VALUES (:mid,:kind,:cid,:status,:message,:at)
-    """), [dict(mid=mid, kind=types[r.check_id], cid=r.check_id, status=r.status,
-               message=r.message, at=datetime.fromtimestamp(r.executed_at, timezone.utc))
-           for r in body.results])
-    await db.execute(text("UPDATE machines SET last_seen=now() WHERE id=:mid"), {"mid": mid})
-    interval = await db.scalar(read_interval)
-    await db.commit()
-    return {"status": "accepted", "config_update": {"check_interval_sec": interval}}
-
+# new/correct version in app/controllers/agent_controller.py
+# @router.post("/agent/report")
+# async def report(body: Report, db=Depends(get_db)):
+#     secret = os.environ.get("SHM_AGENT_TOKEN")
+#     if not secret or body.machine_id != os.getenv("SHM_MACHINE_ID") or not secrets.compare_digest(
+#         body.token.get_secret_value().encode(), secret.encode()
+#     ):
+#         raise HTTPException(403, "Неизвестный агент")
+#     mid = int(body.machine_id)
+#     rows = await db.execute(text("""
+#         SELECT config->>'check_id', type FROM config WHERE machine_id=:mid
+#     """), {"mid": mid})
+#     types = dict(rows.all())
+#     ids = {r.check_id for r in body.results}
+#     if not ids <= types.keys() or len(ids) != len(body.results):
+#         raise HTTPException(422, "Неизвестная или повторная проверка")
+#     now = datetime.now(timezone.utc)
+#     if any(r.executed_at > now.timestamp() + 30 for r in body.results):
+#         raise HTTPException(422, "Проверьте часы агента")
+#     await db.execute(text("""
+#         INSERT INTO check_results(machine_id, type, check_id, status, comment, timestamp)
+#         VALUES (:mid,:kind,:cid,:status,:message,:at)
+#     """), [dict(mid=mid, kind=types[r.check_id], cid=r.check_id, status=r.status,
+#                message=r.message, at=datetime.fromtimestamp(r.executed_at, timezone.utc))
+#            for r in body.results])
+#     await db.execute(text("UPDATE machines SET last_seen=now() WHERE id=:mid"), {"mid": mid})
+#     interval = await db.scalar(read_interval)
+#     await db.commit()
+#     return {"status": "accepted", "config_update": {"check_interval_sec": interval}}
+#
 
 @router.get("/settings/check-interval")
 async def interval(db=Depends(get_db)):
